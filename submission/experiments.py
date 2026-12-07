@@ -84,26 +84,257 @@ def task_3_5_2():
 
 
 def task_3_5_3():
-    """3.5.3 Метод Эйлера (C): траектории, граница устойчивости по Delta t;
-    figures/3-5-3-trajectories.pdf."""
-    raise NotImplementedError
+    """3.5.3. Граница устойчивости явного Эйлера для быстрой моды."""
+    from math import hypot, sqrt
+
+    import matplotlib.pyplot as plt
+    import solution
+
+    traffic, mu, target, gain = 600.0, 80.0, 0.75, 10.0
+    q_star, c_star = solution.regulator_equilibrium(traffic, mu, target)
+    a = solution.regulator_a(traffic, target)
+    root = sqrt(a*a - 4*gain*a)
+    slow, fast = (-a + root) / 2, (-a - root) / 2
+    dt_critical = min(2 / abs(slow), 2 / abs(fast))
+    dq = 0.001
+    initial = q_star + dq, c_star - dq * (a + fast) / (mu * target)
+
+    def trajectory(dt, steps):
+        return solution.simulate_euler(traffic, mu, target, gain, dt, steps, initial)[:3]
+
+    def grows(dt):
+        _, qs, cs = trajectory(dt, 40)
+
+        def distance(n):
+            return hypot(qs[n] - q_star, cs[n] - c_star)
+
+        return max(distance(39), distance(40)) > max(distance(19), distance(20))
+
+    lower, upper = solution.bisect_threshold(grows, 0.045, 0.063, 1e-7)
+    threshold = (lower + upper) / 2
+    print(f'A={a:g}, nu=({slow:.9f}, {fast:.9f}), начальная точка={initial}')
+    print(f'Порог: [{lower:.9f}, {upper:.9f}] с; аналитика {dt_critical:.9f} с; '
+          f'|разность|={abs(threshold - dt_critical):.3g} с')
+
+    fig, axes = plt.subplots(2, 1, figsize=(7.1, 4.1), sharex=True, layout='constrained')
+    for dt in (0.048, 0.060):
+        times, qs, cs = trajectory(dt, int(1.0 / dt))
+        label = f'Δt = {dt:.3f} с, |1 + Δtν| = {abs(1 + dt*fast):.3f}'
+        axes[0].plot(times, qs, '.-', label=label)
+        axes[1].plot(times, cs, '.-')
+    for axis, equilibrium, label in zip(axes, (q_star, c_star), ('$q(t)$', '$c(t)$')):
+        axis.axhline(equilibrium, color='0.45', linewidth=0.8, linestyle=':')
+        axis.set_ylabel(label)
+        axis.grid(alpha=0.2)
+    axes[0].legend(loc='upper left', fontsize=8)
+    axes[1].set_xlabel('$t$, с')
+    fig.savefig('figures/3-5-3-trajectories.pdf')
+    plt.close(fig)
 
 
 def task_3_5_4():
-    """3.5.4 Численный порог флаппинга (C): для u0=0.6/0.75/0.9, сравнение с k*."""
-    raise NotImplementedError
+    """3.5.4. Порог наблюдаемых затухающих колебаний на двух сетках."""
+    import solution
+
+    traffic, mu = 600.0, 80.0
+    for target in (0.6, 0.75, 0.9):
+        q_star, c_star = solution.regulator_equilibrium(traffic, mu, target)
+        initial = q_star + 0.001, c_star
+        a = solution.regulator_a(traffic, target)
+        threshold = a / 4
+        print(f'u0={target:.2f}: A={a:.9f}, k*={threshold:.9f}, T={80/a:.9f} с')
+        for scaled_dt in (0.02, 0.01):
+            dt = scaled_dt / a
+            steps = round(80 / scaled_dt)
+
+            def oscillates(gain):
+                _, _, resource, _, _ = solution.simulate_euler(
+                    traffic, mu, target, gain, dt, steps, initial)
+                return solution.alternating_extrema(resource, c_star, 1e-9)
+
+            lower, upper = solution.bisect_threshold(
+                oscillates, 0.8 * threshold, 1.8 * threshold, 1e-4 * threshold)
+            print(f'  Δt={dt:.9g} с, k ∈ [{lower:.8f}, {upper:.8f}], '
+                  f'наблюд. {upper:.6f}, разность {upper - threshold:.6f}')
 
 
 def task_3_5_5():
-    """3.5.5 Градиентный спуск (C): два правила шага, сравнение с аналитикой;
-    figures/3-5-5-paths.pdf."""
-    raise NotImplementedError
+    """3.5.5. Два правила шага для оптимизации ресурса двух звеньев."""
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import solution
+
+    traffic, capacities, a, b = 600.0, (80.0, 120.0), 1.0, 1.0
+    limits = tuple(traffic / mu for mu in capacities)
+    initial = (10.0, 10.0)
+    if any(x <= bound for x, bound in zip(initial, limits)):
+        initial = tuple(bound + 1 for bound in limits)
+    exact = tuple(solution.optimal_resource(traffic, mu, a, b) for mu in capacities)
+
+    def cost(point):
+        return solution.two_stage_cost(point, traffic, capacities, a, b)
+
+    print(f'Старт: {initial}, Φ={cost(initial):.12f}; минимум {exact}, Φ*={cost(exact):.12f}')
+    print(f'Аналитические ограничения по ресурсу: {limits}')
+    first, second = np.meshgrid(np.linspace(8.7, 11.6, 150), np.linspace(6.0, 10.6, 150))
+    costs = (a * (first + second) + b * traffic * (
+        1 / (capacities[0] * first - traffic) + 1 / (capacities[1] * second - traffic)))
+    fig, axis = plt.subplots(figsize=(6.3, 4.55), layout='constrained')
+    levels = cost(exact) + np.array([0.03, 0.12, 0.30, 0.65, 1.1, 1.55, 2.2, 3.0])
+    contours = axis.contour(first, second, costs, levels=levels, colors='0.55', linewidths=0.8)
+    axis.clabel(contours, fontsize=8, fmt='%.2f')
+    schedules = (('Постоянный', lambda _: 0.2, 'o'),
+                 ('Убывающий', lambda j: 0.4 / (1 + 0.01*j), 's'))
+    for name, schedule, marker in schedules:
+        path, values, gradient = solution.descend(cost, initial, (1e-5, 1e-5),
+                                                   schedule, 1e-7, 10000)
+        point = path[-1]
+        error = max(abs(x - y) for x, y in zip(point, exact))
+        cost_error = abs(values[-1] - cost(exact))
+        min_margin = min(mu*x - traffic for p in path for mu, x in zip(capacities, p))
+        max_increase = max(0, max(y - x for x, y in zip(values, values[1:])))
+        print(f'{name}: n={len(path) - 1}, c1={point[0]:.10f}, c2={point[1]:.10f}, '
+              f'Φ={values[-1]:.12f}, Δc={error:.4g}, δc={error/max(exact):.4g}, '
+              f'ΔΦ={cost_error:.4g}, δΦ={cost_error/cost(exact):.4g}, '
+              f'|grad|∞={max(map(abs, gradient)):.4g}, min(s)={min_margin:.6f}, '
+              f'рост Φ ≤ {max_increase:.3g}')
+        # Отметки первых итераций показывают различие шагов, линии содержат весь путь.
+        axis.plot(*zip(*path), '-', marker=marker, markevery=[1, 2, 4, 8, 15, 25],
+                  markersize=3.5, label=name)
+    axis.scatter(*initial, color='black', s=22, zorder=5, label='Старт')
+    axis.scatter(*exact, color='black', s=80, marker='*', zorder=5, label='Аналитический минимум')
+    axis.set(xlabel='$c_1$', ylabel='$c_2$', xlim=(8.7, 11.6), ylim=(6, 10.6))
+    axis.legend(loc='upper right', fontsize=8)
+    fig.savefig('figures/3-5-5-paths.pdf')
+    plt.close(fig)
 
 
 def task_3_6():
-    """3.6 Реалистичные условия (C): lambda(t), задержка tau, средние затраты,
-    оптимизация (u0,k); figures/3-6-levels.pdf, figures/3-6-dynamics.pdf."""
-    raise NotImplementedError
+    """3.6. Суточная симуляция, спуск по настройкам и проверка сгущением сетки."""
+    from functools import lru_cache
+
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import solution
+
+    traffic, mu, a, b = 600.0, 80.0, 1.0, 1.0
+    day, delay, dt = 86400, 0.06, 0.01
+    baseline_target = traffic / (mu * solution.optimal_resource(traffic, mu, a, b))
+    baseline_gain = solution.regulator_a(traffic, baseline_target) / 4
+    initial = solution.regulator_equilibrium(traffic, mu, baseline_target)
+    gain_scale = 100000.0
+
+    def traffic_at(times):
+        return traffic * (1 + 0.2 * np.sin(2*np.pi*times/day)
+                          + 0.2 * ((43200 <= times) & (times < 43800)))
+
+    def daily_inputs(grid_step):
+        steps = round(day / grid_step)
+        times = np.arange(steps, dtype=float) * grid_step
+        return steps, memoryview(traffic_at(times))
+
+    def peak_radius(target, gain, grid_step, delay_steps):
+        # Замораживаем трафик в девяти точках диапазона. Многочлен множителей Эйлера
+        # для задержанной линеаризации: z^m(z-1)(z-1+hA)+h^2 k A.
+        radii = []
+        for flow in np.linspace(480, 720, 9):
+            h_a = grid_step * solution.regulator_a(flow, target)
+            polynomial = [1, h_a - 2, 1 - h_a] + [0] * (delay_steps - 1) + [grid_step*gain*h_a]
+            radii.append(max(abs(np.roots(polynomial))))
+        return max(radii)
+
+    def evaluator(grid_step, steps, arrivals):
+        delay_steps = round(delay / grid_step)
+
+        def run(target, gain, record_every=0):
+            if not (0 < target < 1 and gain > 0):
+                raise ValueError('Недопустимые настройки регулятора')
+            radius = peak_radius(target, gain, grid_step, delay_steps)
+            if radius >= 1:
+                raise ValueError('Численная линеаризация при фиксированном трафике неустойчива')
+            result = solution.simulate_euler(arrivals, mu, target, gain, grid_step,
+                                              steps, initial, delay_steps=delay_steps,
+                                              weights=(a, b), record_every=record_every)
+            return result, radius
+
+        return run
+
+    steps, arrivals = daily_inputs(dt)
+    run = evaluator(dt, steps, arrivals)
+
+    @lru_cache(maxsize=None)
+    def cost(target, gain):
+        try:
+            return run(target, gain)[0][3]
+        except ValueError:
+            return float('inf')
+
+    def settings(point):
+        return baseline_target + point[0], baseline_gain + gain_scale * point[1]
+
+    def scaled_cost(point):
+        return cost(*settings(point))
+
+    print('Суточная симуляция и градиентный спуск...', flush=True)
+    path, values, gradient = solution.descend(scaled_cost, (0.0, 0.0),
+                                              (1e-5, 0.10/gain_scale), lambda _: 0.005,
+                                              7e-5, 25, backtrack=True)
+    before, after = settings(path[0]), settings(path[-1])
+    print(f'Старт: u0={before[0]:.10f}, k={before[1]:.8f}, Φ̄={values[0]:.12f}')
+    print(f'Итог: u0={after[0]:.10f}, k={after[1]:.8f}, Φ̄={values[-1]:.12f}; '
+          f'итераций {len(path) - 1}, градиент в масштабированных координатах {gradient}')
+    print(f'Снижение Φ̄={values[0] - values[-1]:.10g}, '
+          f'{100*(values[0] - values[-1])/values[0]:.8g} %', flush=True)
+    deltas = []
+    finest = None
+    for grid_step in (dt, dt/2, dt/4):
+        if grid_step == dt:
+            evaluate = run
+        else:
+            evaluate = evaluator(grid_step, *daily_inputs(grid_step))
+        current = []
+        for name, point in (('старт', before), ('итог', after)):
+            result, radius = evaluate(*point, record_every=round(1/grid_step))
+            _, _, _, mean, bounds = result
+            current.append(mean)
+            print(f'Δt={grid_step:g}, {name}: Φ̄={mean:.12f}, '
+                  f'ρmax={radius:.6f}, (q_min, q_max, c_min)={bounds}', flush=True)
+        if deltas:
+            print(f'  изменение Φ̄: {max(abs(x - y) for x, y in zip(current, deltas)):.10g}')
+        deltas = current
+        finest = result
+
+    print('Построение линий уровня...', flush=True)
+    targets = np.linspace(baseline_target - 0.0005, baseline_target + 0.0007, 9)
+    gains = np.linspace(5, 17, 11)
+    surface = np.array([[cost(float(u), float(k)) for u in targets] for k in gains])
+    excess = 1e6 * (surface - values[-1])
+    fig, axis = plt.subplots(figsize=(6.5, 4.35), layout='constrained')
+    contours = axis.contour(targets, gains, np.ma.masked_invalid(excess),
+                            levels=[0.35, 0.7, 1.2, 2, 4, 8, 16, 25], cmap='viridis')
+    axis.clabel(contours, fontsize=8, fmt='%g')
+    axis.plot(*zip(*(settings(point) for point in path)), 'o-', color='tab:red',
+              markersize=3, label='Градиентный спуск')
+    axis.scatter(*before, marker='s', label='Исходные', zorder=4)
+    axis.scatter(*after, marker='*', s=65, label='Найденные', zorder=4)
+    axis.ticklabel_format(useOffset=False, axis='x')
+    axis.set(xlabel='$u_0$', ylabel='$k$, 1/с',
+             title=r'Уровни $10^6(\overline{\Phi}-\overline{\Phi}_{\mathrm{итог}})$')
+    axis.legend(loc='upper left', fontsize=8)
+    fig.savefig('figures/3-6-levels.pdf')
+    plt.close(fig)
+
+    times, queues, resources = map(np.asarray, finest[:3])
+    fig, axes = plt.subplots(3, 1, figsize=(7.1, 4.7), sharex=True, layout='constrained')
+    for axis, data, label in zip(axes, (traffic_at(times), queues, resources),
+                                 ('$\\lambda(t)$, 1/с', '$q(t)$', '$c(t)$')):
+        axis.plot(times / 3600, data, linewidth=1)
+        axis.axvspan(12, 43800/3600, color='tab:orange', alpha=0.22)
+        axis.set_ylabel(label)
+        axis.grid(alpha=0.2)
+    axes[-1].set(xlabel='$t$, ч', xlim=(0, 24), xticks=range(0, 25, 4))
+    fig.savefig('figures/3-6-dynamics.pdf')
+    plt.close(fig)
 
 
 def _tasks():
