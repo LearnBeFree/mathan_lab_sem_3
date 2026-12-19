@@ -57,12 +57,30 @@ def task_3_1():
 def task_3_2():
     """3.2 Пределы прогноза (B): прогнозы P1–P3 при h=s/2 и по двум
     переменным для таблиц сравнения."""
-    raise NotImplementedError
+    import solution
+
+    traffic, mu, resource = 600, 80, 8
+    spare = mu * resource - traffic
+    for h, dc, orders in [(spare / 2, 0, (1, 2, 3)), (20, 0.1, (2,))]:
+        exact = 1 / (spare - h + mu * dc)
+        print(f'h={h:g}, dc={dc:g}, T={exact:.12g} с')
+        for n in orders:
+            prediction = solution.delay_forecast(spare, h, n, mu=mu, resource_step=dc)
+            error = abs(exact - prediction)
+            print(f'P{n}={prediction:.12g} с, E={error:.12g} с, E/T={error/exact:.6%}')
 
 
 def task_3_3():
     """3.3 Динамика регулятора (B): q*, c*, A, k* для u0=0.6/0.75/0.9."""
-    raise NotImplementedError
+    import solution
+
+    traffic, mu, gain = 600, 80, 10
+    for target in (0.6, 0.75, 0.9):
+        q, c = solution.regulator_equilibrium(traffic, mu, target)
+        a = solution.regulator_a(traffic, target)
+        matrix, roots, threshold = solution.regulator_linearization(traffic, mu, target, gain)
+        print(f'u0={target}, q*={q:.10g}, c*={c:.10g}, A={a:.10g}, k*={threshold:.12g}')
+        print(f'k={gain}, J={matrix}, nu={roots[0]:.8g}, {roots[1]:.8g}')
 
 
 def task_3_4():
@@ -80,7 +98,28 @@ def task_3_5_1():
 def task_3_5_2():
     """3.5.2 Ошибки прогнозов Тейлора (B): от h вплоть до s;
     figures/3-5-2-taylor-error.pdf."""
-    raise NotImplementedError
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import solution
+
+    spare = 80 * 8 - 600
+    h = np.arange(1, 400) / 10
+    exact = 1 / (spare - h)
+    fig, axis = plt.subplots(figsize=(7, 3.8), layout='constrained')
+    for n, style in enumerate(('-', '--', '-.'), 1):
+        error = np.abs(exact - solution.delay_forecast(spare, h, n))
+        expected = exact * (h / spare) ** (n + 1)
+        np.testing.assert_allclose(error, expected, rtol=1e-12, atol=1e-14)
+        print(f'P{n}: E(20)={error[199]:.9g}, E(39.9)={error[-1]:.9g} с, '
+              f'max |E - E_теор|={np.max(np.abs(error - expected)):.3g} с')
+        axis.semilogy(h, error, style, linewidth=1.8, label=f'$P_{n}$')
+    axis.axvline(spare, color='0.4', linestyle=':', label='$s=40$')
+    axis.set(xlabel='Приращение трафика h, запросов/с',
+             ylabel='Абсолютная ошибка, с', xlim=(0, 41))
+    axis.grid(alpha=0.25)
+    axis.legend(loc='lower right', ncol=2)
+    fig.savefig('figures/3-5-2-taylor-error.pdf', metadata={'CreationDate': None})
+    plt.close(fig)
 
 
 def task_3_5_3():

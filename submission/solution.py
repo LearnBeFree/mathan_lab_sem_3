@@ -36,6 +36,29 @@
 # ======================================================================
 
 
+def delay_forecast(spare, traffic_step, order, *, mu=0, resource_step=0):
+    """Полином Тейлора задержки по изменению нагрузки, в секундах."""
+    if spare <= 0 or order < 0:
+        raise ValueError("Нужны положительный запас и неотрицательный порядок")
+    ratio = (traffic_step - mu * resource_step) / spare
+    polynomial = 1.0
+    for _ in range(order):
+        polynomial = 1 + ratio * polynomial
+    return polynomial / spare
+
+
+def regulator_linearization(traffic, mu, target, gain):
+    """Матрица Якоби, собственные числа и порог затухающих колебаний."""
+    from cmath import sqrt
+
+    a = regulator_a(traffic, target)
+    rate = mu * target
+    jacobian = ((-a, -rate), (gain * a / rate, 0.0))
+    root = sqrt(a * (a - 4 * gain))
+    eigenvalues = ((-a - root) / 2, (-a + root) / 2)
+    return jacobian, eigenvalues, a / 4
+
+
 # ======================================================================
 # Блок C (Дучин Кирилл) — симулятор и оптимизация, п. 3.5.3–3.6
 #   * шаг метода Эйлера для системы модели;
