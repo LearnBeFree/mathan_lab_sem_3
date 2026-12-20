@@ -28,6 +28,101 @@
 #     (ими пользуется и блок C).
 # ======================================================================
 
+from math import sqrt
+
+
+def steady_state(traffic, mu, resource):
+    """Равновесие при фиксированном ресурсе: (q*, T, s, rho)."""
+    spare = mu * resource - traffic
+    if spare <= 0:
+        raise ValueError('Запас мощности должен быть положительным')
+    rho = traffic / (mu * resource)
+    return rho / (1 - rho), 1 / spare, spare, rho
+
+
+def delay(traffic, resource, mu):
+    """Задержка в равновесии T = 1/s, с; s = mu*c - lambda."""
+    return 1 / (mu * resource - traffic)
+
+
+def delay_partials(traffic, mu, resource):
+    """Аналитические производные задержки (T_lambda, T_c, T_mu) в рабочей точке."""
+    spare = mu * resource - traffic
+    return 1 / spare ** 2, -mu / spare ** 2, -resource / spare ** 2
+
+
+def elasticities(traffic, mu, resource):
+    """Эластичности задержки (E_lambda, E_c) в рабочей точке."""
+    queue, current, spare, rho = steady_state(traffic, mu, resource)
+    by_traffic, by_resource, _ = delay_partials(traffic, mu, resource)
+    return traffic / current * by_traffic, resource / current * by_resource
+
+
+def partial(function, point, index, step, central=True):
+    """Численная частная производная по координате index.
+
+    central=True — центральная разность (порядок h^2), иначе односторонняя (порядок h).
+    """
+    plus, minus = list(point), list(point)
+    plus[index] += step
+    if central:
+        minus[index] -= step
+        return (function(*plus) - function(*minus)) / (2 * step)
+    return (function(*plus) - function(*minus)) / step
+
+
+def numerical_gradient(function, point, step, central=True):
+    """Численный градиент; step — число или шаги по координатам."""
+    steps = step if isinstance(step, (tuple, list)) else [step] * len(point)
+    return tuple(partial(function, point, index, h, central)
+                 for index, h in enumerate(steps))
+
+
+def stage_cost(resource, traffic, mu, a, b):
+    """Затраты одного звена: Phi_i(c_i) = a*c_i + b*lambda/(mu*c_i - lambda)."""
+    return a * resource + b * traffic / (mu * resource - traffic)
+
+
+def cost_partials(point, traffic, capacities, a, b):
+    """Аналитический градиент Phi(c1, c2): a - b*lambda*mu_i/s_i^2."""
+    return tuple(a - b * traffic * mu / (mu * resource - traffic) ** 2
+                 for mu, resource in zip(capacities, point))
+
+
+def flapping_threshold(traffic, target):
+    """Порог колебаний из п. 3.3: (A, k*), A = lambda*(1-u0)^2/u0, k* = A/4."""
+    big_a = traffic * (1 - target) ** 2 / target
+    return big_a, big_a / 4
+
+
+def constrained_split_closed(traffic, capacities, total):
+    """Распределение при c1 + c2 = N в замкнутой форме.
+
+    Условие mu1/s1^2 = mu2/s2^2 равносильно (c1 - R1)/(c2 - R2) = sqrt(mu2/mu1).
+    """
+    first, second = (traffic / mu for mu in capacities)
+    ratio = sqrt(capacities[1] / capacities[0])
+    second += (total - first - second) / (1 + ratio)
+    return total - second, second
+
+
+def constrained_split_numeric(traffic, capacities, total, a, b, tolerance=1e-12):
+    """То же численно: бисекция корня Phi_c1(c1) - Phi_c2(N - c1) на интервале (R1, N - R2)."""
+    def difference(first):
+        gradient = cost_partials((first, total - first), traffic, capacities, a, b)
+        return gradient[0] - gradient[1]
+
+    lower, upper = traffic / capacities[0], total - traffic / capacities[1]
+    if lower >= upper:
+        raise ValueError('N <= R1 + R2: допустимого распределения нет')
+    while upper - lower > tolerance:
+        middle = (lower + upper) / 2
+        if difference(middle) > 0:
+            upper = middle
+        else:
+            lower = middle
+    return (lower + upper) / 2, total - (lower + upper) / 2
+
 
 # ======================================================================
 # Блок B (Попадюк Евгений) — прогнозы и устойчивость, п. 3.2–3.3

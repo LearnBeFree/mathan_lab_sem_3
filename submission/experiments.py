@@ -51,7 +51,52 @@ def task_2_3():
 def task_3_1():
     """3.1 Равновесие и чувствительность (A): значения q*, T, производных,
     эластичностей для таблиц сравнения; figures/3-1-levels.pdf."""
-    raise NotImplementedError
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import solution
+
+    traffic, mu, resource = 600, 80, 8
+    queue, current, spare, rho = solution.steady_state(traffic, mu, resource)
+    print(f'rho={rho:.10g}, s={spare:g} запросов/с, q*={queue:.10g}, T={current:.10g} с')
+    exact_partials = solution.delay_partials(traffic, mu, resource)
+    for name, exact in zip(('T_lambda', 'T_c', 'T_mu'), exact_partials):
+        print(f'{name}: аналитически {exact:.12g}')
+    elastic = solution.elasticities(traffic, mu, resource)
+    print(f'E_lambda={elastic[0]:.10g}, E_c={elastic[1]:.10g}')
+    # независимая проверка производных: центральные разности, шаг с наименьшей ошибкой
+    point = [traffic, resource, mu]
+    steps = np.logspace(-9, 0, 451)
+    for index, (name, exact) in enumerate(zip(('T_lambda', 'T_c', 'T_mu'), exact_partials)):
+        estimates = [solution.partial(solution.delay, point, index, h) for h in steps]
+        errors = np.abs(np.array(estimates) - exact)
+        best = int(np.argmin(errors))
+        print(f'{name}: шаг {steps[best]:.6g}, численно {estimates[best]:.12g}, '
+              f'абсолютная ошибка {errors[best]:.3g}, относительная {errors[best] / abs(exact):.3g}')
+
+    traffic_axis = np.linspace(400, 800, 601)
+    resource_axis = np.linspace(4, 12, 601)
+    grid_traffic, grid_resource = np.meshgrid(traffic_axis, resource_axis)
+    grid_spare = mu * grid_resource - grid_traffic
+    grid_delay = np.divide(1000, grid_spare, where=grid_spare > 0,
+                           out=np.full(grid_spare.shape, np.nan))
+    fig, axis = plt.subplots(figsize=(6.8, 4.4), layout='constrained')
+    axis.fill_between(traffic_axis, resource_axis[0], traffic_axis / mu, color='0.85',
+                      label='$s\\leq0$: равновесия нет')
+    lines = axis.contour(grid_traffic, grid_resource, grid_delay,
+                         levels=[5, 10, 25, 50, 100], colors='tab:blue')
+    axis.clabel(lines, fmt=lambda value: f'{value:g} мс')
+    axis.annotate('', xy=(traffic + 2 * mu, resource + 2), xytext=(traffic, resource),
+                  arrowprops={'arrowstyle': '->', 'color': 'tab:red'})
+    axis.text(traffic + 2 * mu + 8, resource + 2 - 0.25,
+              'направление $(\\mu,1)$:\n$T$ не меняется', color='tab:red', va='top')
+    axis.plot(traffic, resource, 'o', color='tab:red',
+              label='Рабочая точка $(600;\\,8)$: $T=25$ мс')
+    axis.set(xlabel='Интенсивность трафика $\\lambda$, запросов/с',
+             ylabel='Ресурс $c$, реплик', xlim=(400, 800), ylim=(4, 12))
+    axis.grid(alpha=0.25)
+    axis.legend(loc='upper left')
+    fig.savefig('figures/3-1-levels.pdf', metadata={'CreationDate': None})
+    plt.close(fig)
 
 
 def task_3_2():
@@ -86,13 +131,71 @@ def task_3_3():
 def task_3_4():
     """3.4 Оптимизация затрат (A): c_i*, Phi*, u0*, k*; распределение
     при ограничении c1+c2=N (численно)."""
-    raise NotImplementedError
+    import solution
+
+    traffic, mu, mu2, a, b, total, resource = 600, 80, 120, 1, 1, 16, 8
+    capacities = (mu, mu2)
+    c1_star, c2_star = (solution.optimal_resource(traffic, m, a, b) for m in capacities)
+    phi_star = solution.two_stage_cost((c1_star, c2_star), traffic, capacities, a, b)
+    u0_star = traffic / (mu * c1_star)
+    big_a, k_star = solution.flapping_threshold(traffic, u0_star)
+    print(f'c1*={c1_star:.12g}, c2*={c2_star:.12g}, сумма={c1_star + c2_star:.12g} (N={total})')
+    gradient = solution.cost_partials((c1_star, c2_star), traffic, capacities, a, b)
+    print(f'Phi*={phi_star:.12g}, grad Phi(c*)={gradient[0]:.3g}, {gradient[1]:.3g}')
+    print(f'Phi1({resource})={solution.stage_cost(resource, traffic, mu, a, b):.12g}, '
+          f'Phi1(c1*)={solution.stage_cost(c1_star, traffic, mu, a, b):.12g}')
+    print(f'u0*={u0_star:.12g}, A={big_a:.12g}, k*={k_star:.12g}')
+    numerical = solution.constrained_split_numeric(traffic, capacities, total, a, b)
+    closed = solution.constrained_split_closed(traffic, capacities, total)
+    print(f'при c1+c2=N: численно {numerical[0]:.12g}, {numerical[1]:.12g}; '
+          f'формула {closed[0]:.12g}, {closed[1]:.12g}; '
+          f'расхождение {abs(numerical[0] - closed[0]):.3g}')
+    gradient = solution.cost_partials(numerical, traffic, capacities, a, b)
+    print(f'сумма={sum(numerical):.12g}, запасы={mu * numerical[0] - traffic:.12g}, '
+          f'{mu2 * numerical[1] - traffic:.12g}, '
+          f'Phi={solution.two_stage_cost(numerical, traffic, capacities, a, b):.12g}, '
+          f'grad Phi={gradient[0]:.12g}, {gradient[1]:.12g}')
 
 
 def task_3_5_1():
     """3.5.1 Численные производные (A): ошибки разностей от шага, оптимальные
     шаги; figures/3-5-1-diff-error.pdf."""
-    raise NotImplementedError
+    from math import sqrt
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import solution
+
+    traffic, mu, resource = 600, 80, 8
+    spare = mu * resource - traffic
+    exact = solution.delay_partials(traffic, mu, resource)[0]
+    machine_epsilon = np.finfo(float).eps
+    steps = np.logspace(-12, 2, 561)
+    point = [traffic, resource, mu]
+    estimates = (
+        ('Односторонняя разность',
+         [solution.partial(solution.delay, point, 0, h, central=False) for h in steps]),
+        ('Центральная разность',
+         [solution.partial(solution.delay, point, 0, h) for h in steps]),
+    )
+    fig, axis = plt.subplots(figsize=(7, 4.2), layout='constrained')
+    for (style, offset), (name, values) in zip((('-', (8, 8)), ('--', (8, -16))), estimates):
+        errors = np.abs(np.array(values) - exact)
+        best = int(np.argmin(errors))
+        print(f'{name}: шаг {steps[best]:.6g}, оценка {values[best]:.12g}, '
+              f'минимальная ошибка {errors[best]:.6g}, относительная {errors[best] / exact:.3g}')
+        axis.loglog(steps, errors, style, linewidth=1.8, label=name)
+        axis.plot(steps[best], errors[best], 'o', color='tab:red')
+        axis.annotate(f'$h\\approx{steps[best]:.2g}$', xy=(steps[best], errors[best]),
+                      xytext=offset, textcoords='offset points', color='tab:red')
+    print(f'точное T_lambda={exact:.12g}; оценки масштаба оптимального шага: '
+          f's*sqrt(eps)={spare * sqrt(machine_epsilon):.3g}, '
+          f's*eps^(1/3)={spare * machine_epsilon ** (1 / 3):.3g}')
+    axis.set(xlabel='Шаг $h$, запросов/с',
+             ylabel='Абсолютная ошибка $\\partial T/\\partial\\lambda$, с')
+    axis.grid(True, which='both', alpha=0.25)
+    axis.legend()
+    fig.savefig('figures/3-5-1-diff-error.pdf', metadata={'CreationDate': None})
+    plt.close(fig)
 
 
 def task_3_5_2():
