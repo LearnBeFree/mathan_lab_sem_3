@@ -1,56 +1,139 @@
-% ======================================================================
-% 2.3 Сферические координаты. Ответственный: D — Филиппов Андрей.
-%
-% Что сдать (main.tex: условие 555–591, порядок 592–620, пример 708–750;
-% требования к отчёту 1862–1870):
-%   1. Изображение полушара: радиус, плоскость z=0.
-%   2. Обоснование пределов r, theta, phi; матрица частных производных
-%      x,y,z по r,theta,phi; определитель; проверка |J|=r^2*sin(phi).
-%   3. Повторный интеграл от g(r,theta,phi) с явными пределами; аналитическое решение.
-%   4. Метод средних прямоугольников при n=8,16,32,64;
-%      шаги h_r=R/n, h_theta=2*pi/n, h_phi=pi/(2n).
-%   5. Проверка объёма: интегрировать r^2*sin(phi), сравнить с V=2*pi*R^3/3.
-%   6. Таблица значений и ошибок, график ошибки от h=1/n, вывод о сходимости.
-%
-% Параметры варианта 3 (приложение А): R=1.
-% Код: solution.py (блок D), запуск python experiments.py 2.3.
-% Рисунки: figures/2-3-*.pdf.
-% ======================================================================
-
 \subsection{Сферические координаты}
 
-\taskhead{Исходные данные и аналитическое решение}
-Для варианта 3 задан $R=1$. Рассматривается интеграл
+\taskhead{Точное значение}
+Для верхнего полушара $x^2+y^2+z^2\le1$, $z\ge0$ интегрируем $z^2$. На выбранной
+высоте $z$ функция постоянна, а сечение --- круг радиуса $\sqrt{1-z^2}$
+и площади $\pi(1-z^2)$. Умножаем $z^2$ на эту площадь и интегрируем
+по высоте от $0$ до $1$:
 \[
-I_{\mathrm{с}}=\iiint_{\Omega_{\mathrm{с}}}z^2\,dx\,dy\,dz,
-\qquad
-\Omega_{\mathrm{с}}=\{x^2+y^2+z^2\leq R^2,\ z\geq0\}.
+I_{\mathrm{с}}=\iiint_{\Omega_{\mathrm{с}}}z^2\,dV=\int_0^1 z^2\,\pi(1-z^2)\,dz
+=\pi\left[\frac{z^3}{3}-\frac{z^5}{5}\right]_0^1
+=\frac{2\pi}{15}.
 \]
-\todo{D: описать область; обосновать пределы $r,\theta,\varphi$; выписать замену координат; составить матрицу частных производных и вычислить определитель (проверить $|J|=r^2\sin\varphi$); записать функцию $g(r,\theta,\varphi)$ и повторный интеграл; вычислить аналитически (пример: main.tex, строки 708–750).}
 
-\taskhead{Программный результат и сравнение}
-\todo{D: листинг вызова своей функции из solution.py; указать шаги $h_r=R/n$, $h_\theta=2\pi/n$, $h_\varphi=\pi/(2n)$.}
-Аналитическое значение $I_{\mathrm{с}}$: \todo{D: подставить}.
-\begin{table}[htbp]
-\centering\small
-\caption{Сравнение численного интеграла с аналитическим значением $I_{\mathrm{с}}$}
+\par\smallskip\noindent\makebox[\linewidth][c]{%
+\Dfigbox{.36}{figures/2-3-region.pdf}{Верхний полушар}{fig:2-3-region}\hspace{0.03\linewidth}%
+\Dfigbox{.40}{figures/2-3-grid.pdf}{Правая половина вертикального сечения}{fig:2-3-grid}
+}\par\smallskip
+
+\taskhead{Как делим полушар}
+На вертикальном сечении отмечаем шаги по расстоянию $r$ от центра и углу
+$\varphi$ от верхнего направления оси $z$ (рис.~\ref{fig:2-3-grid}).
+Объёмную ячейку получаем, поворачивая кусочек сечения вокруг оси $z$
+на один шаг по углу $\theta$. Поэтому:
+\[
+\begin{cases}
+x=r\sin\varphi\cos\theta,\\
+y=r\sin\varphi\sin\theta,\\
+z=r\cos\varphi,
+\end{cases}
+\qquad
+0\le r\le1,\quad 0\le\theta\le2\pi,\quad 0\le\varphi\le\pi/2.
+\]
+$\theta$ даёт полный оборот, а $\varphi$ идёт от полюса до экватора.
+На сечении при заданных $r,\varphi$ высота равна $r\cos\varphi$,
+а расстояние до оси $z$ равно $r\sin\varphi$. Это расстояние и есть радиус
+круга, по которому перемещаемся при изменении $\theta$. Например, при
+$r=1$ и $\varphi=30^\circ$ радиус круга $1/2$, а на экваторе --- $1$.
+Поэтому одинаковый шаг по $\theta$ даёт на экваторе дугу вдвое длиннее.
+Размеры малого кусочка: $dr$, $r\,d\varphi$ и $r\sin\varphi\,d\theta$.
+От их произведения получаем модуль якобиана:
+\[
+J=\begin{vmatrix}
+\sin\varphi\cos\theta&-r\sin\varphi\sin\theta&r\cos\varphi\cos\theta\\
+\sin\varphi\sin\theta&r\sin\varphi\cos\theta&r\cos\varphi\sin\theta\\
+\cos\varphi&0&-r\sin\varphi
+\end{vmatrix}
+=-r^2\sin\varphi,\qquad |J|=r^2\sin\varphi.
+\]
+Заменяем $z^2$ на $r^2\cos^2\varphi$ и умножаем на этот модуль:
+\[
+I_{\mathrm{с}}=\int_0^{2\pi}\int_0^{\pi/2}\int_0^1
+r^4\cos^2\varphi\sin\varphi\,dr\,d\varphi\,d\theta
+=2\pi\cdot\frac15\cdot\frac13=\frac{2\pi}{15}.
+\]
+\clearpage
+\taskhead{Численный расчёт}
+Шаги сетки по $r,\theta,\varphi$: $(h_1,h_2,h_3)=(1,2\pi,\pi/2)/n$.
+В центре каждой ячейки считаем $z^2$ и поправку на объём, то есть значение
+$g=r^4\cos^2\varphi\sin\varphi$. В листинге \texttt{sin}, \texttt{cos} ---
+функции NumPy. Для графика берём $h=1/n$. Запуск: \texttt{python experiments.py 2.3}.
+\begin{lstlisting}[style=commands]
+limits = ((0, 1), (0, 2*pi), (0, pi/2))
+g = lambda r, t, p: r**4*cos(p)**2*sin(p)
+I_n = solution.midpoint_rule(g, limits, n)
+V_n = solution.midpoint_rule(lambda r, t, p: r*r*sin(p), limits, n)
+\end{lstlisting}
+\par\smallskip\noindent\makebox[\linewidth][c]{%
+\begin{minipage}[t]{.37\linewidth}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\expandafter\def\csname @captype\endcsname{table}%
+\Dcaptionstyle
+\caption{Шаги сетки}
+\label{tab:2-3-steps}
+\begin{tabular}{|r|r|r|r|}\hline
+$n$ & $h_1$ & $h_2$ & $h_3$\\\hline
+8 & 0,125000 & 0,785398 & 0,196350\\
+16 & 0,062500 & 0,392699 & 0,098175\\
+32 & 0,031250 & 0,196350 & 0,049087\\
+64 & 0,015625 & 0,098175 & 0,024544\\
+\hline
+\end{tabular}
+\end{minipage}\hspace{0.02\linewidth}%
+\begin{minipage}[t]{.60\linewidth}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\expandafter\def\csname @captype\endcsname{table}%
+\Dcaptionstyle
+\caption{Интеграл и ошибки ($I_{\mathrm{с}}=2\pi/15$)}
 \label{tab:2-3}
 \begin{tabular}{|r|r|r|r|r|}\hline
-$n$ & $h$ & $I_n$ & $\Delta_n$ & $\delta_n$\\\hline
-8 & — & — & — & —\\
-16 & — & — & — & —\\
-32 & — & — & — & —\\
-64 & — & — & — & —\\
-\hline\end{tabular}
-\end{table}
+$n$ & $h=1/n$ & $I_n$ & $\Delta_n$ & $\delta_n$\\\hline
+8 & 0,125000 & 0,415448029 & $0{,}0034310$ & $0{,}0081909$\\
+16 & 0,062500 & 0,418020424 & $0{,}00085860$ & $0{,}0020497$\\
+32 & 0,031250 & 0,418664318 & $0{,}00021470$ & $0{,}00051256$\\
+64 & 0,015625 & 0,418825342 & $0{,}000053679$ & $0{,}00012815$\\
+\hline
+\end{tabular}
+\end{minipage}
+}\par\smallskip
 
+Ошибка основного интеграла также уменьшается примерно в 4 раза при удвоении $n$
+(табл.~\ref{tab:2-3}, рис.~\ref{fig:2-3-error}). Это согласуется со вторым
+порядком формулы средних прямоугольников для гладкой функции на прямоугольной
+области в новых координатах. Угловой множитель $2\pi$ учтён, хотя функция
+не зависит от $\theta$.
 \taskhead{Проверка объёма}
-\todo{D: заменить исходную функцию на 1 (в новых координатах интегрировать $r^2\sin\varphi$); вычислить на всех сетках и сравнить с $V=2\pi R^3/3$; пояснить результат.}
+\par\smallskip\noindent\makebox[\linewidth][c]{%
+\begin{minipage}{.53\linewidth}\small
+Для объёма интегрируем только $|J|$:
+\[
+\begin{aligned}
+V&=\iiint_{\Omega_{\mathrm{с}}}1\,dV\\
+&=\int_0^{2\pi}\int_0^{\pi/2}\int_0^1 |J|\,dr\,d\varphi\,d\theta
+=\frac{2\pi}{3}.
+\end{aligned}
+\]
+Здесь метод даёт приближённый объём: ошибка уменьшается примерно в 4 раза при удвоении $n$.
+\end{minipage}\hspace{0.03\linewidth}%
+\begin{minipage}{0.42\linewidth}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\expandafter\def\csname @captype\endcsname{table}%
+\Dcaptionstyle
+\caption{Объём и ошибки ($V=2\pi/3$)}
+\label{tab:2-3-volume}
+\begin{tabular}{|r|r|r|r|}\hline
+$n$ & $V_n$ & $\Delta_n$ & $\delta_n$\\\hline
+8 & 2,089568898 & $0{,}0048262$ & $0{,}0023043$\\
+16 & 2,093190309 & $0{,}0012048$ & $0{,}00057525$\\
+32 & 2,094094014 & $0{,}00030109$ & $0{,}00014376$\\
+64 & 2,094319837 & $0{,}000075265$ & $0{,}000035937$\\
+\hline
+\end{tabular}
+\end{minipage}
+}\par\smallskip
+\par\noindent\makebox[\linewidth][c]{%
+\Dfigbox{.90}{figures/2-3-error.pdf}{Значения интеграла и абсолютная ошибка}{fig:2-3-error}
+}\par\smallskip
 
-\taskhead{Графическая проверка}
-\taskfigure[0.6]{figures/2-3-region.pdf}{Верхняя половина шара при $R=1$ (равный масштаб осей)}{fig:2-3-region}
-\taskfigure[0.75]{figures/2-3-error.pdf}{Абсолютная ошибка от нормированного шага $h=1/n$ (логарифмические оси)}{fig:2-3-error}
-\todo{D: пояснить график.}
 
-\taskhead{Вывод}
-\todo{D: вывод о сходимости; объяснить поведение ошибки при удвоении $n$.}
+\clearpage

@@ -20,6 +20,53 @@
 # ======================================================================
 
 
+def midpoint_rule(function, limits, n):
+    """Составная формула средних прямоугольников в 2D или 3D."""
+    import numpy as np
+
+    steps = [(upper - lower) / n for lower, upper in limits]
+    axes = [lower + (np.arange(n) + 0.5) * step
+            for (lower, _), step in zip(limits, steps)]
+    nodes = np.meshgrid(*axes, indexing="ij", sparse=True)
+    values = np.broadcast_to(function(*nodes), (n,) * len(limits))
+    return float(np.prod(steps) * np.sum(values))
+
+
+def trapezoid_2d(function, limits, n):
+    """Составная формула трапеций с весами узлов по двум осям."""
+    import numpy as np
+
+    (a, b), (c, d) = limits
+    x = np.linspace(a, b, n + 1)[:, None]
+    y = np.linspace(c, d, n + 1)[None, :]
+    weights = np.ones(n + 1)
+    weights[[0, -1]] = 0.5
+    return float((b-a) * (d-c) / n**2
+                 * np.sum(weights[:, None] * weights[None, :] * function(x, y)))
+
+
+def exact_integral_11(a, b):
+    return a*b*(a*a/3 + a*b/4 + b*b/3)
+
+
+def exact_integral_12(a, b):
+    return a*b*(a+b)/6
+
+
+def exact_integral_21(a, b, c):
+    return a*b*c*(a*a+b*b+c*c)/3
+
+
+def exact_integral_22(radius, height):
+    from math import pi
+    return pi*(radius**2*(height+height**2/2)/2 + height*radius**4/4)
+
+
+def exact_integral_23(radius):
+    from math import pi
+    return 2*pi*radius**5/15
+
+
 # ======================================================================
 # Блок A (Плешнев Арсений) — модель сервиса, п. 3.1 и 3.4
 #   * T(lambda, c, mu), q*, s, rho; частные производные, эластичности;

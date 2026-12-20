@@ -46,34 +46,243 @@ def _sci_label(step):
     return f'$h \\approx {text} \\cdot 10^{{{exponent}}}$'
 
 
+# Блок D. Параметры варианта 3 из приложения А.
+_A, _B, _C = 2, 3, 1
+_R, _H = 1, 3
+_N2 = (4, 8, 16, 32, 64)
+_N3 = (8, 16, 32, 64)
+
+
+def _plot_d_error(path, series, length, exact):
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator, NullFormatter
+
+    def format_decimal(value, _position=None):
+        return f"{value:.8f}".rstrip("0").rstrip(".").replace(".", ",")
+
+    fig, (results, errors) = plt.subplots(
+        1, 2, figsize=(8.6, 2.55), sharex=True, layout="constrained"
+    )
+    steps = set()
+    for label, rows in series.items():
+        h, values = zip(*[(length/n, value) for n, value, _, _ in rows])
+        line, = results.semilogx(h, values, "o-", label=label, markersize=4)
+        steps.update(h)
+        valid = [(length/n, error) for n, _, error, _ in rows
+                 if error > 1e-14 * abs(exact)]
+        if valid:
+            h, error = zip(*valid)
+            errors.loglog(h, error, "o-", color=line.get_color(), markersize=4)
+
+    comparison = "=" if float(exact).is_integer() else "≈"
+    results.axhline(exact, color="0.28", linestyle="--", linewidth=1.1,
+                    label=f"Точное I {comparison} {format_decimal(exact)}")
+    results.set(title="Вычисленный и точный интеграл", ylabel="$I_n$")
+    errors.set(title="Абсолютная ошибка", ylabel=r"$|I_n-I|$")
+    results.yaxis.set_major_locator(MaxNLocator(nbins=5))
+    if steps:
+        results.xaxis.set_major_locator(FixedLocator(sorted(steps)))
+    decimal_label = FuncFormatter(format_decimal)
+    for ax in (results, errors):
+        ax.set_xlabel("$h$")
+        ax.tick_params(labelsize=8)
+        ax.xaxis.set_major_formatter(decimal_label)
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        ax.yaxis.set_major_formatter(decimal_label)
+        ax.yaxis.set_minor_formatter(NullFormatter())
+        ax.grid(which="major", alpha=0.28)
+    fig.legend(*results.get_legend_handles_labels(), loc="outside lower center",
+               ncols=3, fontsize=9, frameon=False)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def _region_d_2d(path, vertices, title):
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(4.5, 3.1), layout="constrained")
+    xs, ys = zip(*(vertices + [vertices[0]]))
+    ax.fill(xs, ys, alpha=0.2)
+    ax.plot(xs, ys, "o-")
+    for x, y in vertices:
+        ax.annotate(f"({x}, {y})", (x, y), xytext=(4, 4), textcoords="offset points")
+    ax.set(xlabel="$x$", ylabel="$y$", title=title, aspect="equal")
+    ax.margins(0.13)
+    ax.grid(alpha=0.3)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def _region_d_3d(path, title, labels, surfaces=(), lines=(), radius=None, height=None):
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    fig = plt.figure(figsize=(5.4, 3.8), layout="constrained")
+    ax = fig.add_subplot(projection="3d")
+    points = []
+    for x, y, z in surfaces:
+        ax.plot_surface(x, y, z, color="tab:blue", alpha=0.32)
+        points.append(np.array([x.ravel(), y.ravel(), z.ravel()]))
+    for line in lines:
+        xyz = np.asarray(line).T
+        ax.plot(*xyz, color="tab:blue", linewidth=1.2)
+        points.append(xyz)
+    ranges = np.concatenate(points, axis=1)
+    spans = np.ptp(ranges, axis=1)
+    for setlim, vals, span in zip((ax.set_xlim, ax.set_ylim, ax.set_zlim), ranges, spans):
+        setlim(vals.min() - 0.06*span, vals.max() + 0.06*span)
+    if radius is not None:
+        ax.plot([0, radius], [0, 0], [0, 0], color="darkred", lw=2)
+        ax.text(0.55, -0.14, 0.1, f"R = {radius}", color="darkred", fontsize=9)
+        if height is not None:
+            ax.set_yticks([0, radius/2, radius])
+            ax.plot([-radius, -radius], [0, 0], [0, height], color="darkred", lw=2)
+            ax.text(-1.1*radius, -0.12, height/2, f"H = {height}", ha="right", color="darkred")
+            ax.text(0, 0, height/2, "y = 0", ha="center", color="black")
+        else:
+            ax.text(-0.45, -0.35, 0, "z = 0", ha="center", color="black")
+    ax.set_box_aspect(spans)
+    ax.set(xlabel=labels[0], ylabel=labels[1], zlabel=labels[2], title=title)
+    ax.view_init(elev=25, azim=-55)
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.15)
+    plt.close(fig)
+
+
+def _d_rows(function, limits, exact, grids, rule):
+    rows = []
+    for n in grids:
+        value = rule(function, limits, n)
+        error = abs(value - exact)
+        rows.append((n, value, error, error/abs(exact)))
+    return rows
+
+
+def _d_print(rows, exact, limits):
+    print(f"Точное значение: {exact:.12g}")
+    print("n | шаги сетки | численное значение | абсолютная ошибка | относительная ошибка")
+    for n, value, error, relative in rows:
+        steps = ", ".join(f"{(hi-lo)/n:.8g}" for lo, hi in limits)
+        print(f"{n} | {steps} | {value:.12g} | {error:.8g} | {relative:.8g}")
+
+
+def _d_run_2d(code, function, limits, exact, vertices, title):
+    import solution
+
+    series = {}
+    for name, rule in (("Средние прямоугольники", solution.midpoint_rule),
+                       ("Трапеции", solution.trapezoid_2d)):
+        print(name)
+        rows = _d_rows(function, limits, exact, _N2, rule)
+        _d_print(rows, exact, limits)
+        series[name] = rows
+    prefix = f"figures/{code}"
+    length = max(hi-lo for lo, hi in limits)
+    _plot_d_error(prefix + "-error.pdf", series, length, exact)
+    _region_d_2d(prefix + "-region.pdf", vertices, title)
+    return series
+
+
+def _d_run_3d(code, function, jacobian, limits, exact, exact_volume):
+    import solution
+
+    rows = _d_rows(function, limits, exact, _N3, solution.midpoint_rule)
+    volumes = _d_rows(jacobian, limits, exact_volume, _N3, solution.midpoint_rule)
+    print("Интеграл")
+    _d_print(rows, exact, limits)
+    print("Объём")
+    _d_print(volumes, exact_volume, limits)
+    _plot_d_error(f"figures/{code}-error.pdf", {"Средние прямоугольники": rows}, 1, exact)
+    return rows, volumes
+
+
 def task_1_1():
-    """1.1 Двойной интеграл по прямоугольнику (D): сетки 4–64, оба метода;
-    figures/1-1-region.pdf, figures/1-1-error.pdf."""
-    raise NotImplementedError
+    """Двойной интеграл по прямоугольнику."""
+    import solution
+
+    a, b = _A, _B
+    return _d_run_2d("1-1", lambda x, y: x*x + x*y + y*y,
+                     ((0, a), (0, b)), solution.exact_integral_11(a, b),
+                     [(0, 0), (a, 0), (a, b), (0, b)], "Прямоугольник")
 
 
 def task_1_2():
-    """1.2 Двойной интеграл по треугольнику (D): замена, якобиан, сетки 4–64;
-    figures/1-2-region.pdf, figures/1-2-error.pdf."""
-    raise NotImplementedError
+    """Двойной интеграл по треугольнику после замены."""
+    import solution
+
+    a, b = _A, _B
+
+    def g(xi, eta):
+        x, y = a*xi, b*(1-xi)*eta
+        return (x+y)*a*b*(1-xi)
+
+    return _d_run_2d("1-2", g, ((0, 1), (0, 1)), solution.exact_integral_12(a, b),
+                     [(0, 0), (a, 0), (0, b)], "Треугольник")
 
 
 def task_2_1():
-    """2.1 Поворот координат (D): сетки 8–64, проверка объёма V=abc;
-    figures/2-1-region-old.pdf, 2-1-region-new.pdf, 2-1-error.pdf."""
-    raise NotImplementedError
+    """Тройной интеграл после поворота."""
+    from itertools import product
+    from math import cos, pi, sin
+    import solution
+
+    a, b, c = _A, _B, _C
+    alpha = pi/3
+    limits = ((0, a), (0, b), (0, c))
+    rows = _d_run_3d("2-1", lambda u, v, w: u*u+v*v+w*w,
+                     lambda u, v, w: 1, limits, solution.exact_integral_21(a, b, c), a*b*c)
+    edges = [((a*u, b*v, c*w), (a*i, b*j, c*k))
+             for u, v, w in product(range(2), repeat=3)
+             for i, j, k in product(range(2), repeat=3)
+             if (i-u)+(j-v)+(k-w) == 1 and abs(i-u)+abs(j-v)+abs(k-w) == 1]
+    rotated = [[(u*cos(alpha)-v*sin(alpha), u*sin(alpha)+v*cos(alpha), w)
+                for u, v, w in edge] for edge in edges]
+    _region_d_3d("figures/2-1-region-old.pdf", "Исходная область", ("x", "y", "z"), lines=rotated)
+    _region_d_3d("figures/2-1-region-new.pdf", "После поворота осей", ("u", "v", "w"), lines=edges)
+    return rows
 
 
 def task_2_2():
-    """2.2 Цилиндрические координаты (D): сетки 8–64, объём V=pi*R^2*H/2;
-    figures/2-2-region.pdf, figures/2-2-error.pdf."""
-    raise NotImplementedError
+    """Тройной интеграл по половине цилиндра."""
+    from math import pi
+    import numpy as np
+    import solution
+
+    radius, height = _R, _H
+    limits = ((0, radius), (0, pi), (0, height))
+    rows = _d_run_3d("2-2", lambda r, theta, z: (1+r*r+z)*r,
+                     lambda r, theta, z: r, limits,
+                     solution.exact_integral_22(radius, height), pi*radius**2*height/2)
+    theta, z = np.meshgrid(np.linspace(0, pi, 65), np.linspace(0, height, 12))
+    r, t = np.meshgrid(np.linspace(0, radius, 16), np.linspace(0, pi, 65))
+    xface, zface = np.meshgrid([-radius, radius], [0, height])
+    surfaces = [(radius*np.cos(theta), radius*np.sin(theta), z),
+                (r*np.cos(t), r*np.sin(t), np.zeros_like(r)),
+                (r*np.cos(t), r*np.sin(t), np.full_like(r, height)),
+                (xface, np.zeros_like(xface), zface)]
+    _region_d_3d("figures/2-2-region.pdf", "Половина цилиндра: R = 1, H = 3",
+                 ("x", "y", "z"), surfaces, radius=radius, height=height)
+    return rows
 
 
 def task_2_3():
-    """2.3 Сферические координаты (D): сетки 8–64, объём V=2*pi*R^3/3;
-    figures/2-3-region.pdf, figures/2-3-error.pdf."""
-    raise NotImplementedError
+    """Тройной интеграл по верхнему полушару."""
+    from math import pi
+    import numpy as np
+    import solution
+
+    radius = _R
+    limits = ((0, radius), (0, 2*pi), (0, pi/2))
+    rows = _d_run_3d("2-3", lambda r, theta, phi: r**4*np.cos(phi)**2*np.sin(phi),
+                     lambda r, theta, phi: r*r*np.sin(phi), limits,
+                     solution.exact_integral_23(radius), 2*pi*radius**3/3)
+    theta, phi = np.meshgrid(np.linspace(0, 2*pi, 65), np.linspace(0, pi/2, 33))
+    r, t = np.meshgrid(np.linspace(0, radius, 16), np.linspace(0, 2*pi, 65))
+    surfaces = [(radius*np.sin(phi)*np.cos(theta), radius*np.sin(phi)*np.sin(theta),
+                 radius*np.cos(phi)),
+                (r*np.cos(t), r*np.sin(t), np.zeros_like(r))]
+    _region_d_3d("figures/2-3-region.pdf", "Верхний полушар: R = 1",
+                 ("x", "y", "z"), surfaces, radius=radius)
+    return rows
 
 
 def task_3_1():

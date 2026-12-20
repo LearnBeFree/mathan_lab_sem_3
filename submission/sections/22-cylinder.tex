@@ -1,59 +1,133 @@
-% ======================================================================
-% 2.2 Цилиндрические координаты. Ответственный: D — Филиппов Андрей.
-%
-% ЭТА ЖЕ ЗАДАЧА разобрана в report_template.tex (строки 92–200) —
-% главный ориентир оформления: блоки, таблица, рисунки, вывод.
-%
-% Что сдать (main.tex: условие 490–526, порядок 527–553, пример 670–706;
-% требования к отчёту 1862–1870):
-%   1. Изображение половины цилиндра: радиус, высота, граница y=0.
-%   2. Обоснование пределов r, theta, z; замена координат; якобиан
-%      вычислением определителя матрицы частных производных.
-%   3. Повторный интеграл от g(r,theta,z) с явными пределами; аналитическое решение.
-%   4. Метод средних прямоугольников при n=8,16,32,64;
-%      шаги h_r=R/n, h_theta=pi/n, h_z=H/n.
-%   5. Проверка объёма: интегрировать r (якобиан), сравнить с V=pi*R^2*H/2.
-%   6. Таблица значений и ошибок, график ошибки от h=1/n, вывод о сходимости.
-%
-% Параметры варианта 3 (приложение А): R=1, H=3.
-% Код: solution.py (блок D), запуск python experiments.py 2.2.
-% Рисунки: figures/2-2-*.pdf.
-% ======================================================================
-
 \subsection{Цилиндрические координаты}
 
-\taskhead{Исходные данные и аналитическое решение}
-Для варианта 3 заданы $R=1$, $H=3$. Рассматривается интеграл
+\taskhead{Точное значение}
+Область полуцилиндра: $x^2+y^2\le1$, $y\ge0$, $0\le z\le3$.
+Интегрируем функцию $1+x^2+y^2+z$.
+На любой высоте $z$ сечение --- полукруг площади $\pi/2$. Для части
+$x^2+y^2=r^2$ разобьём полукруг на тонкие полукольца: площадь полукруга
+радиуса $r$ равна $\pi r^2/2$, поэтому площадь тонкого полукольца равна
+$\pi r\,dr$. Получаем:
 \[
-I_{\mathrm{ц}}=\iiint_{\Omega_{\mathrm{ц}}}(1+x^2+y^2+z)\,dx\,dy\,dz,
-\qquad
-\Omega_{\mathrm{ц}}=\{x^2+y^2\leq R^2,\ y\geq0,\ 0\leq z\leq H\}.
+\begin{aligned}
+I_{\mathrm{ц}}&=\iiint_{\Omega_{\mathrm{ц}}}(1+x^2+y^2+z)\,dV
+=\int_0^3\left((1+z)\frac{\pi}{2}+\int_0^1 r^2\,\pi r\,dr\right) dz\\
+&=\int_0^3\left((1+z)\frac{\pi}{2}+\frac{\pi}{4}\right)dz
+=\frac{9\pi}{2}.
+\end{aligned}
 \]
-\todo{D: описать область; обосновать пределы $r,\theta,z$; выписать замену координат; вычислить якобиан через определитель матрицы частных производных; записать функцию $g(r,\theta,z)$ с множителем якобиана и повторный интеграл; вычислить аналитически (пример: main.tex, строки 670–706; оформление: \texttt{report\_template.tex}, строки 95–131).}
 
-\taskhead{Программный результат и сравнение}
-\todo{D: листинг вызова своей функции из solution.py (образец: \texttt{report\_template.tex}, строки 138–149); указать шаги $h_r=R/n$, $h_\theta=\pi/n$, $h_z=H/n$.}
-Аналитическое значение $I_{\mathrm{ц}}$: \todo{D: подставить}.
-\begin{table}[htbp]
-\centering\small
-\caption{Сравнение численного интеграла с аналитическим значением $I_{\mathrm{ц}}$}
+\par\smallskip\noindent\makebox[\linewidth][c]{%
+\Dfigbox{.31}{figures/2-2-region.pdf}{Половина цилиндра}{fig:2-2-region}\hspace{0.03\linewidth}%
+\Dfigbox{.41}{figures/2-2-grid.pdf}{Радиусы и дуги в основании}{fig:2-2-grid}
+}\par\smallskip
+
+\taskhead{Как делим полуцилиндр}
+Квадратная сетка обрезала бы клетки у круглой стенки. Вместо этого на
+основании проводим дуги на равных шагах по радиусу $r$ и лучи на равных
+шагах по углу $\theta$ (рис.~\ref{fig:2-2-grid}); по высоте берём слои.
+В результате $x=r\cos\theta$, $y=r\sin\theta$, а $z$ сохраняется.
+Из параметров области получаем $0\le r\le1$, $0\le\theta\le\pi$
+(берём половину с $y\ge0$) и $0\le z\le3$.
+Один кусочек задаём тремя интервалами: между соседними дугами, между
+двумя лучами и между соседними горизонтальными уровнями. При одинаковом
+угле дуга при $r=0{,}75$ втрое длиннее, чем при $r=0{,}25$.
+Поэтому считаем объём как произведение радиальной толщины $dr$, длины дуги
+$r\,d\theta$ и высоты $dz$. Множитель $r$ получаем и из определителя:
+\[
+J=\begin{vmatrix}
+\cos\theta&-r\sin\theta&0\\
+\sin\theta&r\cos\theta&0\\
+0&0&1
+\end{vmatrix}=r(\cos^2\theta+\sin^2\theta)=r,
+\qquad |J|=r.
+\]
+Функция для расчёта на новой сетке --- $(1+r^2+z)r$: первое $r^2$
+пришло из $x^2+y^2$, последний множитель $r$ --- из объёма.
+В новых координатах тот же интеграл записывается так:
+\[
+I_{\mathrm{ц}}
+=\int_0^\pi\int_0^1\int_0^3(1+r^2+z)r\,dz\,dr\,d\theta
+=\pi\int_0^1\left(\tfrac{15}{2}r+3r^3\right)dr=\frac{9\pi}{2}.
+\]
+\clearpage
+\taskhead{Численный расчёт}
+Делим интервалы $r,\theta,z$ на $n$ частей: $(h_1,h_2,h_3)=(1,\pi,3)/n$.
+В центрах ячеек нужно брать уже $g=(1+r^2+z)r$, затем суммировать эти
+значения с множителем $h_1h_2h_3$. На графике $h=1/n$.
+Запуск: \texttt{python experiments.py 2.2}.
+\begin{lstlisting}[style=commands]
+limits = ((0, 1), (0, pi), (0, 3))
+I_n = solution.midpoint_rule(lambda r, t, z: (1+r*r+z)*r, limits, n)
+V_n = solution.midpoint_rule(lambda r, t, z: r, limits, n)
+\end{lstlisting}
+\par\smallskip\noindent\makebox[\linewidth][c]{%
+\begin{minipage}[t]{.37\linewidth}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\expandafter\def\csname @captype\endcsname{table}%
+\Dcaptionstyle
+\caption{Шаги сетки}
+\label{tab:2-2-steps}
+\begin{tabular}{|r|r|r|r|}\hline
+$n$ & $h_1$ & $h_2$ & $h_3$\\\hline
+8 & 0,125000 & 0,392699 & 0,375000\\
+16 & 0,062500 & 0,196350 & 0,187500\\
+32 & 0,031250 & 0,098175 & 0,093750\\
+64 & 0,015625 & 0,049087 & 0,046875\\
+\hline
+\end{tabular}
+\end{minipage}\hspace{0.02\linewidth}%
+\begin{minipage}[t]{.60\linewidth}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\expandafter\def\csname @captype\endcsname{table}%
+\Dcaptionstyle
+\caption{Интеграл и ошибки ($I_{\mathrm{ц}}=9\pi/2$)}
 \label{tab:2-2}
 \begin{tabular}{|r|r|r|r|r|}\hline
-$n$ & $h$ & $I_n$ & $\Delta_n$ & $\delta_n$\\\hline
-8 & — & — & — & —\\
-16 & — & — & — & —\\
-32 & — & — & — & —\\
-64 & — & — & — & —\\
-\hline\end{tabular}
-\end{table}
+$n$ & $h=1/n$ & $I_n$ & $\Delta_n$ & $\delta_n$\\\hline
+8 & 0,125000 & 14,118759172 & $0{,}018408$ & $0{,}0013021$\\
+16 & 0,062500 & 14,132564999 & $0{,}0046019$ & $0{,}00032552$\\
+32 & 0,031250 & 14,136016456 & $0{,}0011505$ & $0{,}000081380$\\
+64 & 0,015625 & 14,136879320 & $0{,}00028762$ & $0{,}000020345$\\
+\hline
+\end{tabular}
+\end{minipage}
+}\par\smallskip
 
 \taskhead{Проверка объёма}
-\todo{D: заменить исходную функцию на 1 (в новых координатах интегрировать $r$, а не 1); вычислить на всех сетках и сравнить с $V=\pi R^2H/2$; пояснить результат (образец: \texttt{report\_template.tex}, строки 173–176).}
+\par\smallskip\noindent\makebox[\linewidth][c]{%
+\begin{minipage}{.53\linewidth}\small
+Сохраняем пределы и множитель $r$:
+\[
+\begin{aligned}
+V&=\iiint_{\Omega_{\mathrm{ц}}}1\,dV
+=\int_0^\pi\int_0^1\int_0^3 r\,dz\,dr\,d\theta\\
+&=\frac{\pi R^2H}{2}=\frac{3\pi}{2}.
+\end{aligned}
+\]
+Для линейной функции $r$ метод даёт точное значение в пределах округления.
+\end{minipage}\hspace{0.03\linewidth}%
+\begin{minipage}{0.42\linewidth}\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\expandafter\def\csname @captype\endcsname{table}%
+\Dcaptionstyle
+\caption{Объём и ошибки ($V=3\pi/2$)}
+\label{tab:2-2-volume}
+\begin{tabular}{|r|r|r|r|}\hline
+$n$ & $V_n$ & $\Delta_n$ & $\delta_n$\\\hline
+8 & 4,712388980 & 0 & 0\\
+16 & 4,712388980 & 0 & 0\\
+32 & 4,712388980 & 0 & 0\\
+64 & 4,712388980 & 0 & 0\\
+\hline
+\end{tabular}
+\end{minipage}
+}\par\smallskip
+\par\noindent\makebox[\linewidth][c]{%
+\Dfigbox{.90}{figures/2-2-error.pdf}{Значения интеграла и абсолютная ошибка}{fig:2-2-error}
+}\par\smallskip
 
-\taskhead{Графическая проверка}
-\taskfigure[0.6]{figures/2-2-region.pdf}{Половина цилиндра при $R=1$, $H=3$ (равный масштаб осей)}{fig:2-2-region}
-\taskfigure[0.75]{figures/2-2-error.pdf}{Абсолютная ошибка от нормированного шага $h=1/n$ (логарифмические оси)}{fig:2-2-error}
-\todo{D: пояснить график.}
 
-\taskhead{Вывод}
-\todo{D: вывод о сходимости; что подтверждает проверка объёма, а что — нет (образец: \texttt{report\_template.tex}, строки 195–200).}
+При удвоении $n$ ошибка уменьшается в 4 раза (рис.~\ref{fig:2-2-error}).
+В $g$ ошибку даёт $r^3$: линейные и постоянные слагаемые по каждой оси
+метод интегрирует точно.
+\clearpage
