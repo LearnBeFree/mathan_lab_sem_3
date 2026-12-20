@@ -28,11 +28,13 @@ D^{0}T=\frac{T(\lambda+h)-T(\lambda-h)}{2h}
 \begin{lstlisting}[style=commands]
 from experiments import task_3_5_1
 
-task_3_5_1()  # оптимальные шаги обеих схем и figures/3-5-1-diff-error.pdf
+# оптимальные шаги, ошибки и рисунок
+# figures/3-5-1-diff-error.pdf
+task_3_5_1()
 \end{lstlisting}
 Команда запуска: \texttt{python experiments.py 3.5.1}.
 \begin{table}[htbp]
-\centering\small
+\centering\small\setlength{\tabcolsep}{5pt}
 \caption{Оптимальные шаги численного дифференцирования}
 \label{tab:3-5-1}
 \begin{tabular}{|l|r|r|r|}\hline
@@ -63,6 +65,10 @@ $3.8\cdot10^{-13}$ у центральной; при $h=1$ --- $1.6\cdot10^{-5}$
 теряются значащие цифры. Поэтому у обеих кривых есть минимум, а при $h\to0$ ошибка
 доходит до процентов от значения производной, то есть уменьшение шага не улучшает
 результат.
+Отдельный резкий всплеск на рисунке около $h=40$ связан с полюсом: при $h=s=40$
+имеем $\lambda+h=640=\mu c$, поэтому функция $T(\lambda+h)=1/(\mu c-\lambda-h)$
+обращается в бесконечность (деление на ноль) и ошибка обеих схем резко
+подскакивает (узкий пик на рис.~\ref{fig:3-5-1}).
 Найденные оптимальные шаги согласуются по порядку величины с оценками
 $s\sqrt{\varepsilon}=5.96\cdot10^{-7}$ (односторонняя) и
 $s\varepsilon^{1/3}=2.42\cdot10^{-4}$ (центральная), $\varepsilon\approx2.2\cdot10^{-16}$.

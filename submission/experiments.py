@@ -17,6 +17,34 @@
 import os
 import sys
 
+# Единая логарифмическая сетка шагов для численных производных (п. 3.1 и 3.5.1).
+DIFFERENCE_STEPS = (-12, 2, 561)
+
+
+def _difference_scan(solution, function, point, index, exact, central=True):
+    """Перебор общей сетки шагов: шаги, оценки, ошибки и индекс минимума."""
+    import numpy as np
+
+    steps = np.logspace(*DIFFERENCE_STEPS)
+    estimates = np.array([
+        solution.partial(function, point, index, h, central) for h in steps
+    ])
+    errors = np.abs(estimates - exact)
+    return steps, estimates, errors, int(np.argmin(errors))
+
+
+def _sci_label(step):
+    """Подпись шага в едином научном формате с русской десятичной запятой."""
+    from math import floor, log10
+
+    exponent = floor(log10(abs(step)))
+    mantissa = step / 10 ** exponent
+    if round(mantissa, 1) >= 10:
+        mantissa /= 10
+        exponent += 1
+    text = f'{mantissa:.1f}'.replace('.', '{,}')
+    return f'$h \\approx {text} \\cdot 10^{{{exponent}}}$'
+
 
 def task_1_1():
     """1.1 Двойной интеграл по прямоугольнику (D): сетки 4–64, оба метода;
@@ -63,15 +91,15 @@ def task_3_1():
         print(f'{name}: аналитически {exact:.12g}')
     elastic = solution.elasticities(traffic, mu, resource)
     print(f'E_lambda={elastic[0]:.10g}, E_c={elastic[1]:.10g}')
-    # независимая проверка производных: центральные разности, шаг с наименьшей ошибкой
+    # независимая проверка производных: центральные разности по общей сетке
+    # шагов с п. 3.5.1 и выбор шага с наименьшей ошибкой
     point = [traffic, resource, mu]
-    steps = np.logspace(-9, 0, 451)
     for index, (name, exact) in enumerate(zip(('T_lambda', 'T_c', 'T_mu'), exact_partials)):
-        estimates = [solution.partial(solution.delay, point, index, h) for h in steps]
-        errors = np.abs(np.array(estimates) - exact)
-        best = int(np.argmin(errors))
+        steps, estimates, errors, best = _difference_scan(
+            solution, solution.delay, point, index, exact)
         print(f'{name}: шаг {steps[best]:.6g}, численно {estimates[best]:.12g}, '
-              f'абсолютная ошибка {errors[best]:.3g}, относительная {errors[best] / abs(exact):.3g}')
+              f'абсолютная ошибка {errors[best]:.3g}, '
+              f'относительная {errors[best] / abs(exact):.3g}')
 
     traffic_axis = np.linspace(400, 800, 601)
     resource_axis = np.linspace(4, 12, 601)
@@ -84,7 +112,10 @@ def task_3_1():
                       label='$s\\leq0$: равновесия нет')
     lines = axis.contour(grid_traffic, grid_resource, grid_delay,
                          levels=[5, 10, 25, 50, 100], colors='tab:blue')
-    axis.clabel(lines, fmt=lambda value: f'{value:g} мс')
+    label_points = [(500, 8.75), (640, 9.25), (430, 5.875),
+                    (540, 7.0), (490, 6.25)]
+    axis.clabel(lines, fmt=lambda value: f'{value:g} мс',
+                manual=label_points, fontsize=9)
     axis.annotate('', xy=(traffic + 2 * mu, resource + 2), xytext=(traffic, resource),
                   arrowprops={'arrowstyle': '->', 'color': 'tab:red'})
     axis.text(traffic + 2 * mu + 8, resource + 2 - 0.25,
@@ -169,31 +200,36 @@ def task_3_5_1():
     spare = mu * resource - traffic
     exact = solution.delay_partials(traffic, mu, resource)[0]
     machine_epsilon = np.finfo(float).eps
-    steps = np.logspace(-12, 2, 561)
     point = [traffic, resource, mu]
-    estimates = (
-        ('Односторонняя разность',
-         [solution.partial(solution.delay, point, 0, h, central=False) for h in steps]),
-        ('Центральная разность',
-         [solution.partial(solution.delay, point, 0, h) for h in steps]),
-    )
     fig, axis = plt.subplots(figsize=(7, 4.2), layout='constrained')
-    for (style, offset), (name, values) in zip((('-', (8, 8)), ('--', (8, -16))), estimates):
-        errors = np.abs(np.array(values) - exact)
-        best = int(np.argmin(errors))
+    annotations = {
+        False: ((0.48, 0.88), 'left'),
+        True: ((0.72, 0.20), 'left'),
+    }
+    for (style, name, central) in (
+        ('-', 'Односторонняя разность', False),
+        ('--', 'Центральная разность', True),
+    ):
+        steps, values, errors, best = _difference_scan(
+            solution, solution.delay, point, 0, exact, central=central)
         print(f'{name}: шаг {steps[best]:.6g}, оценка {values[best]:.12g}, '
-              f'минимальная ошибка {errors[best]:.6g}, относительная {errors[best] / exact:.3g}')
+              f'минимальная ошибка {errors[best]:.6g}, '
+              f'относительная {errors[best] / exact:.3g}')
         axis.loglog(steps, errors, style, linewidth=1.8, label=name)
         axis.plot(steps[best], errors[best], 'o', color='tab:red')
-        axis.annotate(f'$h\\approx{steps[best]:.2g}$', xy=(steps[best], errors[best]),
-                      xytext=offset, textcoords='offset points', color='tab:red')
+        text_position, alignment = annotations[central]
+        axis.annotate(_sci_label(steps[best]), xy=(steps[best], errors[best]),
+                      xytext=text_position, textcoords='axes fraction',
+                      ha=alignment, va='center', color='tab:red',
+                      arrowprops={'arrowstyle': '->', 'color': 'tab:red',
+                                  'linewidth': 0.8})
     print(f'точное T_lambda={exact:.12g}; оценки масштаба оптимального шага: '
           f's*sqrt(eps)={spare * sqrt(machine_epsilon):.3g}, '
           f's*eps^(1/3)={spare * machine_epsilon ** (1 / 3):.3g}')
     axis.set(xlabel='Шаг $h$, запросов/с',
              ylabel='Абсолютная ошибка $\\partial T/\\partial\\lambda$, с')
     axis.grid(True, which='both', alpha=0.25)
-    axis.legend()
+    axis.legend(loc='upper left')
     fig.savefig('figures/3-5-1-diff-error.pdf', metadata={'CreationDate': None})
     plt.close(fig)
 
