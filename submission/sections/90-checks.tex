@@ -11,12 +11,13 @@
 % ======================================================================
 
 \begin{table}[htbp]
-\centering\footnotesize
-\renewcommand{\arraystretch}{1.1}
+\centering\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.0}
 \Dcaptionstyle
 \caption{Проверка реализации}
 \label{tab:checks}
-\begin{tabular}{|p{1.4cm}|>{\raggedright\arraybackslash}p{3.9cm}|>{\raggedright\arraybackslash}p{4.6cm}|>{\raggedright\arraybackslash}p{4.6cm}|}\hline
+\begin{tabular}{|p{1.2cm}|>{\raggedright\arraybackslash}p{3.7cm}|>{\raggedright\arraybackslash}p{4.5cm}|>{\raggedright\arraybackslash}p{6.3cm}|}\hline
 Задача & Команда запуска & Проверяемая величина & Результат проверки\\\hline
 1.1 & \texttt{python experiments.py 1.1} & Интеграл $I_1$: расхождение с аналитическим значением на сетках $4,\dots,64$ (оба метода) & При $n=64$: $\Delta_\text{ср}=0{,}001586914$, $\Delta_\text{тр}=0{,}003173828$. При удвоении $n$ ошибки делятся на 4.\\\hline
 1.2 & \texttt{python experiments.py 1.2} & Интеграл $I_2$: расхождение с аналитическим значением на сетках $4,\dots,64$ (оба метода) & При $n=64$: $\Delta_\text{ср}=0{,}00006103516$, $\Delta_\text{тр}=0{,}0001220703$. При удвоении $n$ ошибки делятся на 4.\\\hline
