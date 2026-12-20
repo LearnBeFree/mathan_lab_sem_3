@@ -113,6 +113,56 @@ def _region_d_2d(path, vertices, title):
     plt.close(fig)
 
 
+def _plot_d_rectangle_cells(prefix, function, a, b, n):
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib.patches import Rectangle
+    from matplotlib.ticker import FuncFormatter
+
+    hx, hy = a/n, b/n
+    xs = np.linspace(0, a, n+1)
+    ys = np.linspace(0, b, n+1)
+    blue, edge, orange = "#80b5df", "#31658b", "#f5ab5b"
+    fmt = FuncFormatter(lambda value, _: f"{value:g}".replace(".", ","))
+
+    fig, ax = plt.subplots(figsize=(3.6, 3.25), layout="constrained")
+    ax.add_patch(Rectangle((0, 0), a, b, facecolor=blue, alpha=0.25))
+    ax.add_patch(Rectangle((0, 0), hx, hy, facecolor=orange))
+    ax.vlines(xs, 0, b, color=edge, lw=0.9)
+    ax.hlines(ys, 0, a, color=edge, lw=0.9)
+    ax.plot(hx/2, hy/2, "o", ms=4, color="#8c430e")
+    ax.set(xlabel="$x$", ylabel="$y$", aspect="equal",
+           xlim=(-0.09*a, 1.09*a), ylim=(-0.05*b, 1.05*b),
+           xticks=xs, yticks=ys)
+    ax.xaxis.set_major_formatter(fmt)
+    ax.yaxis.set_major_formatter(fmt)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.savefig(prefix + "-region.pdf")
+    plt.close(fig)
+
+    x, y = (grid.ravel() for grid in np.meshgrid(xs[:-1], ys[:-1]))
+    heights = function(x+hx/2, y+hy/2)
+    fig = plt.figure(figsize=(4.8, 3.25))
+    ax = fig.add_axes((0.04, 0.13, 0.87, 0.84), projection="3d", proj_type="ortho")
+    ax.bar3d(x, y, np.zeros_like(heights), hx, hy, heights,
+             color=[orange] + [blue]*(len(heights)-1),
+             edgecolor=edge, linewidth=0.5, shade=True)
+    ax.set(xlim=(0, a), ylim=(0, b), zlim=(0, 1.08*max(heights)),
+           xticks=[0, a/2, a], yticks=[0, b/2, b], zticks=[0, 5, 10, 15])
+    ax.set_xlabel("$x$", labelpad=0)
+    ax.set_ylabel("$y$", labelpad=0)
+    ax.set_zlabel("$z$", labelpad=2)
+    ax.xaxis.set_major_formatter(fmt)
+    ax.yaxis.set_major_formatter(fmt)
+    ax.tick_params(pad=0, labelsize=9)
+    ax.set_box_aspect((a, b, 2.8))
+    ax.view_init(elev=27, azim=-56)
+    for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+        axis.pane.set_facecolor("white")
+    fig.savefig(prefix + "-columns.pdf")
+    plt.close(fig)
+
+
 def _region_d_3d(path, title, labels, surfaces=(), lines=(), radius=None, height=None):
     import matplotlib.pyplot as plt
     import numpy as np
@@ -165,7 +215,7 @@ def _d_print(rows, exact, limits):
         print(f"{n} | {steps} | {value:.12g} | {error:.8g} | {relative:.8g}")
 
 
-def _d_run_2d(code, function, limits, exact, vertices, title):
+def _d_run_2d(code, function, limits, exact):
     import solution
 
     series = {}
@@ -178,7 +228,6 @@ def _d_run_2d(code, function, limits, exact, vertices, title):
     prefix = f"figures/{code}"
     length = max(hi-lo for lo, hi in limits)
     _plot_d_error(prefix + "-error.pdf", series, length, exact)
-    _region_d_2d(prefix + "-region.pdf", vertices, title)
     return series
 
 
@@ -200,9 +249,11 @@ def task_1_1():
     import solution
 
     a, b = _A, _B
-    return _d_run_2d("1-1", lambda x, y: x*x + x*y + y*y,
-                     ((0, a), (0, b)), solution.exact_integral_11(a, b),
-                     [(0, 0), (a, 0), (a, b), (0, b)], "Прямоугольник")
+    def f(x, y):
+        return x*x + x*y + y*y
+
+    _plot_d_rectangle_cells("figures/1-1", f, a, b, _N2[0])
+    return _d_run_2d("1-1", f, ((0, a), (0, b)), solution.exact_integral_11(a, b))
 
 
 def task_1_2():
@@ -215,8 +266,8 @@ def task_1_2():
         x, y = a*xi, b*(1-xi)*eta
         return (x+y)*a*b*(1-xi)
 
-    return _d_run_2d("1-2", g, ((0, 1), (0, 1)), solution.exact_integral_12(a, b),
-                     [(0, 0), (a, 0), (0, b)], "Треугольник")
+    _region_d_2d("figures/1-2-region.pdf", [(0, 0), (a, 0), (0, b)], "Треугольник")
+    return _d_run_2d("1-2", g, ((0, 1), (0, 1)), solution.exact_integral_12(a, b))
 
 
 def task_2_1():
